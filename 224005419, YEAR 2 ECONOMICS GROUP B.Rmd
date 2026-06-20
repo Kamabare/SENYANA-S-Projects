@@ -1,0 +1,441 @@
+---
+title: "ASSIGNMENT WORK"
+author: "SENYANA Emmanuel"
+date: "2026-02-19"
+output: pdf_document
+---
+
+```{r QUESTION 1 # Structure, include=FALSE}
+library(dplyr)
+AHS2024_Credits <- read_dta("C:/Users/Senyana/Desktop/Microdata/Microdata/AHS2024_Credits.dta")
+View(AHS2024_Credits)
+
+library(haven)
+library(dplyr)
+AHS2024_Saving <- read_dta("C:/Users/Senyana/Desktop/Microdata/Microdata/AHS2024_Saving.dta")
+View(AHS2024_Saving)
+```
+
+
+```{r QUESTION 1 # Structure, include=FALSE}
+str(AHS2024_Credits)
+str(AHS2024_Saving)
+```
+
+
+```{r QUESTION 1 # Dimension, include=FALSE}
+dim(AHS2024_Credits)
+dim(AHS2024_Saving)
+```
+
+
+```{r QUESTION 1 # FIRST ROWS, include=FALSE}
+DATA_CREDIT<-head(AHS2024_Credits)
+DATA_CREDIT
+DATA_SAVING<-head(AHS2024_Saving)
+DATA_SAVING
+```
+
+
+```{r # QUESTION 2 ## Credits missing values, include=FALSE}
+colSums(is.na(AHS2024_Credits))
+sum(colSums(is.na(AHS2024_Credits)))
+```
+
+
+```{r ## QUESTION 2 ## SAVING missing values, include=FALSE}
+colSums(is.na(AHS2024_Saving))
+sum(colSums(is.na(AHS2024_Saving)))
+```
+
+
+```{r #QUESTION 2 Replace missing loan_denied_reason,include=FALSE}
+names(AHS2024_Credits)
+library(dplyr)
+missing_before_credits <- sum(is.na(AHS2024_Credits$s10aq2))
+missing_before_credits
+AHS2024_Credits <- AHS2024_Credits %>%
+  mutate(s10aq2= ifelse(is.na(s10aq2),"Not Applicable",s10aq2))
+AHS2024_Credits
+View(AHS2024_Credits)
+```
+
+
+```{r #QUESTION 2 Remove missing has_account rows,include=FALSE}
+missing_before_saving <- sum(is.na(AHS2024_Saving$s10cq4))
+missing_before_saving
+
+saving_clean <- AHS2024_Saving %>%
+  filter(!is.na(s10cq4))
+
+colSums(is.na(AHS2024_Credits))
+colSums(is.na(saving_clean))
+```
+
+
+```{r #QUESTION 2 REPORT ,include=FALSE}
+missing_after_credits <- sum(is.na(AHS2024_Credits$s10aq2))
+missing_after_credits
+
+missing_after_saving <- sum(is.na(AHS2024_Saving$s10cq4))
+missing_after_saving
+data.frame(
+  Dataset = c("AHS2024_Credits", "AHS2024_Saving"),
+  Missing_Before = c(missing_before_credits, missing_before_saving),
+  Missing_After = c(missing_after_credits, missing_after_saving))
+##In the Credits dataset, the variable loan_denied_reason contained X missing values before cleaning. After replacing missing entries with "Not Applicable", the number of missing values reduced to 0, confirming successful imputation.
+
+## In the Saving dataset, the variable has_account contained Y missing values before cleaning. After removing incomplete observations, the number of missing values reduced to 0, and the dataset size decreased from 10342 to 10160 observations.
+```
+
+
+```{r #QUESTION 3 MERGE DATASET ,include=FALSE}
+table(AHS2024_Credits$s10aq1)
+table(AHS2024_Credits$loan)
+table(AHS2024_Saving$account)
+table(AHS2024_Saving$saving)
+
+library(dplyr)
+
+saving_hh <- AHS2024_Saving %>%
+  group_by(hhid) %>%
+  summarise(
+    hh_account = any(account == 1, na.rm = TRUE),   # change if needed
+    hh_tontine = any(saving == 1, na.rm = TRUE),    # change if needed
+    n_savers   = n(),
+    .groups = "drop"
+  )
+saving_hh
+
+credits_hh <- AHS2024_Credits %>%
+  group_by(hhid) %>%
+summarise(loan_requested = any(loan == 1, na.rm = TRUE),   # any member requested loan
+    tried_loan= any(s10aq1 == 1, na.rm = TRUE), # tried to obtain loan
+    .groups = "drop")
+credits_hh
+# Inner Join
+inner_data <- inner_join(saving_hh, credits_hh, by="hhid")
+inner_data
+inner_join(saving_hh,credits_hh,by = "hhid",
+relationship = "many-to-many")
+# Left Join
+left_data  <- left_join(saving_hh, credits_hh, by="hhid")
+left_data
+# Full Join
+full_data  <- full_join(saving_hh, credits_hh, by="hhid")
+full_data
+# Compare rows
+nrow(inner_data)
+nrow(left_data)
+nrow(full_data)
+```
+
+
+```{r # QUESTION 4 Create Financial AccessVariables ,include=FALSE}
+merged_inner <- inner_data %>%
+  mutate(
+loan_binary = ifelse(loan_requested == TRUE, 1, 0),
+account_binary = ifelse(hh_account == TRUE, 1, 0),
+finance_access_index = loan_binary + account_binary,
+finance_category = case_when(
+finance_access_index == 0 ~ "None",
+finance_access_index == 1 & loan_binary == 1 ~ "Credit Only",
+finance_access_index == 1 & account_binary == 1 ~ "Saving Only",
+finance_access_index == 2 ~ "Both"))
+merged_inner
+
+merged_left <- left_data %>%
+mutate(
+loan_binary = ifelse(loan_requested == TRUE, 1, 0),
+account_binary = ifelse(hh_account == TRUE, 1, 0),
+finance_access_index = loan_binary + account_binary,
+finance_category = case_when(
+finance_access_index == 0 ~ "None",
+finance_access_index == 1 & loan_binary == 1 ~ "Credit Only",
+finance_access_index == 1 & account_binary == 1 ~ "Saving Only",
+finance_access_index == 2 ~ "Both"))
+merged_left
+
+merged_full <- full_data %>%
+mutate(
+loan_binary = ifelse(loan_requested == TRUE, 1, 0),
+account_binary = ifelse(hh_account == TRUE, 1, 0),
+finance_access_index = loan_binary + account_binary,
+finance_category = case_when(
+finance_access_index == 0 ~ "None",
+finance_access_index == 1 & loan_binary == 1 ~ "Credit Only",
+finance_access_index == 1 & account_binary == 1 ~ "Saving Only",
+finance_access_index == 2 ~ "Both"))
+merged_full
+```
+
+
+```{r ##QUESTION 5 Remove Duplicates ,include=FALSE}
+library(dplyr)
+
+# -----------------------------
+# 1. Detect & remove duplicates in Credits
+# -----------------------------
+# Detect duplicates by household + loan
+dup_credits <- AHS2024_Credits %>%
+  group_by(hhid, loan) %>%
+  filter(n() > 1)
+
+cat("Number of duplicate rows in Credits:", nrow(dup_credits), "\n")
+
+# Remove exact duplicate rows
+credits_clean <- distinct(AHS2024_Credits)
+
+# -----------------------------
+# 2. Detect & remove duplicates in Saving
+# -----------------------------
+# Detect duplicates by household + person
+dup_saving <- AHS2024_Saving %>%
+  group_by(hhid, pid) %>%
+  filter(n() > 1)
+
+cat("Number of duplicate rows in Saving:", nrow(dup_saving), "\n")
+
+# Remove exact duplicate rows
+saving_clean <- distinct(AHS2024_Saving)
+
+# -----------------------------
+# ✅ Clean datasets ready
+# -----------------------------
+cat("Credits dataset cleaned: ", nrow(credits_clean), "rows\n")
+cat("Saving dataset cleaned: ", nrow(saving_clean), "rows\n")
+```
+
+
+```{r #QUESTION 6 Credit Analysis,include=FALSE}
+library(dplyr)
+# -----------------------------
+# a) Top 5 loan sources
+# -----------------------------
+loan_sources <- credits_clean %>%
+  count(s10aq3) %>%                     # loan_source
+  mutate(percent = 100 * n / sum(n)) %>%
+  arrange(desc(n))
+loan_sources
+head(loan_sources, 5)  # Top 5 sources
+
+# -----------------------------
+# b) Most common loan purposes
+# -----------------------------
+loan_purpose_table <- credits_clean %>%
+  count(s10aq4) %>%                     # loan_purpose
+  mutate(percent = 100 * n / sum(n)) %>%
+  arrange(desc(n))
+loan_purpose_table
+head(loan_purpose_table, 5)  # Top 5 purposes
+
+# -----------------------------
+# c) Loan denial rates among those who tried
+# -----------------------------
+denial_rate <- credits_clean %>%
+  filter(s10aq1 == 1) %>%               # 1 = Yes
+  count(s10aq2) %>%                     # loan_denied_reason
+  mutate(percent = 100 * n / sum(n)) %>%
+  arrange(desc(percent))
+
+denial_rate
+```
+
+
+```{r #QUESTION 7 Province-Level Saving Indicators,include=FALSE}
+library(dplyr)
+
+# Step 1: Collapse Saving data to household level
+saving_hh <- saving_clean %>%
+  group_by(hhid, province) %>%            # one row per household
+  summarise(
+    hh_account = any(account == 1, na.rm = TRUE),
+    hh_tontine = any(saving == 1, na.rm = TRUE),
+    hh_interest = any(s10cq6 == 1, na.rm = TRUE),   # adjust if interest variable is different
+    .groups = "drop"
+  )
+
+# Step 2: Compute province-level summary
+province_summary <- saving_hh %>%
+  group_by(province) %>%
+  summarise(
+    pct_account = mean(hh_account) * 100,
+    pct_tontine = mean(hh_tontine) * 100,
+    pct_interest = mean(hh_interest) * 100,
+    .groups = "drop"
+  ) %>%
+  arrange(desc(pct_account))
+
+province_summary
+```
+
+
+```{r #QUESTION 8 Household Collapse,include=FALSE}
+library(dplyr)
+
+# Step 1: Collapse Saving dataset to household-level
+saving_hh <- saving_clean %>%
+group_by(hhid) %>%
+summarise(
+n_savers = n(),# total individuals per household
+hh_account = any(account == 1, na.rm = TRUE),   # 1 = Yes
+hh_tontine = any(saving == 1, na.rm = TRUE),   # 1 = Yes
+n_account_types = n_distinct(s10cq8),     # if s10cq8 = account type
+.groups = "drop")
+
+# Step 2: Collapse Credits dataset to household-level
+credits_hh <- credits_clean %>%
+  group_by(hhid) %>%
+  summarise(
+    loan_requested = any(loan == 1, na.rm = TRUE),   # 1 = Yes
+    .groups = "drop"
+  )
+
+# Step 3: Merge household-level datasets
+merged_hh <- left_join(credits_hh, saving_hh, by = "hhid")
+merged_hh
+```
+
+
+```{r #QUESTION 9 DISTRICT-LEVEL REPORT,include=FALSE}
+# ===========================
+# Load libraries
+# ===========================
+library(dplyr)
+
+# ===========================
+# Step 1: Clean Credits dataset
+# ===========================
+credits_clean <- AHS2024_Credits %>%
+  distinct() %>%   # remove exact duplicates
+  mutate(
+    loan = ifelse(loan == 1, 1, 0),   # ensure numeric 0/1
+    loan_denied = ifelse(s10aq2 != "" & !is.na(s10aq2), TRUE, FALSE)
+  )
+credits_clean
+
+# ===========================
+# Step 2: Clean Saving dataset
+# ===========================
+saving_clean <- AHS2024_Saving %>%
+distinct() %>%
+mutate(
+account = ifelse(account == 1, TRUE, FALSE),
+saving = ifelse(saving == 1, TRUE, FALSE))
+saving_clean
+
+# ===========================
+# Step 3: Household-level Saving
+# ===========================
+saving_hh <- saving_clean %>%
+  group_by(hhid, district) %>%  # include district
+  summarise(
+    hh_account = any(account, na.rm = TRUE),
+    hh_tontine = any(saving, na.rm = TRUE),
+    n_savers = n(),
+    n_account_types = n_distinct(s10cq8),  # account type
+    .groups = "drop")
+saving_hh
+
+# ===========================
+# Step 4: Household-level Credits
+# ===========================
+# Safe mode function for loan purpose
+get_mode <- function(x) {
+  x <- x[!is.na(x) & x != ""]
+  if(length(x) == 0) return(NA)
+  ux <- unique(x)
+  ux[which.max(tabulate(match(x, ux)))]
+}
+get_mode
+
+credits_hh <- credits_clean %>%
+  group_by(hhid) %>%
+  summarise(
+    loan_requested = any(loan == 1, na.rm = TRUE),
+    loan_denied = any(loan_denied, na.rm = TRUE),
+    loan_purpose_mode = get_mode(s10aq4), # most common purpose per household
+    .groups = "drop"
+  )
+credits_hh
+
+# ===========================
+# Step 5: Merge household-level datasets
+# ===========================
+merged_hh <- left_join(credits_hh, saving_hh, by = "hhid")
+merged_hh
+
+# ===========================
+# Step 6: District-level report
+# ===========================
+district_report <- merged_hh %>%
+  group_by(district) %>%
+  summarise(
+    total_households = n_distinct(hhid),
+    pct_loan = mean(loan_requested) * 100,
+    pct_account = mean(hh_account) * 100,
+    pct_tontine = mean(hh_tontine) * 100,
+    denial_rate = mean(loan_denied) * 100,
+    most_common_loan_purpose = get_mode(loan_purpose_mode),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(denial_rate))
+
+# View district-level report
+district_report
+
+# ===========================
+# Step 7: Logistic Regression (Table 6)
+# ===========================
+model <- glm(
+  loan_requested ~ hh_account + hh_tontine + n_savers,
+  data = merged_hh,
+  family = binomial
+)
+
+summary(model)  # coefficients, SE, p-values
+
+# Optional: Odds Ratios
+exp(cbind(OR = coef(model), confint(model)))
+
+# ===========================
+# Step 8: Pearson correlation
+# ===========================
+cor_test <- cor.test(district_report$pct_account,
+                     district_report$denial_rate)
+
+cor_test
+
+cat(" THANK YOU VERY MUCH. THIS IS THE END OF ASSIGNMENT")
+
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click 
+
+
+
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars}
+summary(cars)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
